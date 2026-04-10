@@ -1,0 +1,92 @@
+Thinking Process:
+
+1.  **Analyze the Request:**
+    *   **Role:** Skilled developer and technical writer.
+    *   **Task:** Write a complete Prisma schema for billing and subscriptions (Stripe-compatible).
+    *   **Models Required:** `Plan`, `Subscription`, `Invoice`, `PaymentMethod`.
+    *   **Fields:** Specific fields provided in the prompt for each model.
+    *   **Constraints:** Include all `@relation` annotations, production-ready content, no filler, no meta-commentary, output ONLY the requested content.
+
+2.  **Review Model Specifications & Data Types:**
+    *   `Plan`: id (String, UUID), name (String), stripeProductId (String @unique), stripePriceId (String @unique), amount (Int), currency (String), interval (String enum: monthly/yearly), features (Json), isActive (Boolean).
+    *   `Subscription`: id (String, UUID), userId (String), user (User relation), planId (String), plan (Plan relation), stripeSubscriptionId (String @unique), stripeCustomerId (String), status (String enum), currentPeriodStart (DateTime), currentPeriodEnd (DateTime), cancelAtPeriodEnd (Boolean), createdAt (DateTime), updatedAt (DateTime).
+    *   `Invoice`: id (String, UUID), subscriptionId (String), userId (String), stripeInvoiceId (String @unique), amount (Int), status (String enum), paidAt (DateTime?), createdAt (DateTime).
+    *   `PaymentMethod`: id (String, UUID), userId (String), stripePaymentMethodId (String @unique), type (String), last4 (String), brand (String), isDefault (Boolean), createdAt (DateTime).
+    *   **Implicit Requirement:** Need a `User` model or at least define the relation correctly. Since the prompt asks for a schema "for billing", usually there's an existing User model, but to make it valid Prisma syntax with relations, I should either assume `User` exists in a separate file (using `// assuming User exists`) or define a minimal `User` model if I want this to be standalone copy-pasteable. However, the prompt says "Write a Prisma schema for billing...". Often, it's safer to define the models requested and use `@@map` or standard conventions. The prompt explicitly lists fields like `user User @relation`. This implies `User` is an existing model. I will add a comment about the `User` model dependency but focus on the requested models. Actually, to ensure validity for copy-pasting into a project that *might* have Users, I'll define the relations properly assuming `User` exists in the same `schema.prisma` file or is imported via reference (Prisma doesn't import across files easily without monorepo setups). Best practice for a snippet like this is to assume `User` is defined elsewhere but include it as a model if I want it fully standalone, OR just follow the prompt's instruction which says "user User @relation". To be most helpful and production-ready, I will define the requested models. I will also add a minimal `User` model definition or a comment indicating its expectation to ensure the schema compiles logically if someone tries to run `prisma generate`. Given the strict "Output ONLY the requested content" rule, adding extra models not requested might violate constraints. However, without `User`, the `@relation` is incomplete.
+    *   **Decision:** I will include a minimal `User` model definition at the top so the schema is syntactically valid Prisma (since relations need the target model to exist in the same file for local generation), or I will use comments. The prompt asks for "Models: Plan, Subscription, Invoice...". It lists `user User @relation`. To make it *production-ready* and *valid*, I must ensure the referenced models exist. I'll add a comment block indicating that `User` should be defined elsewhere, but to avoid errors in `prisma validate`, I will include a placeholder `model User` or just write the relations as requested assuming the context exists.
+    *   **Strict Interpretation:** "Write complete, production-ready content... Output ONLY the requested content". If I add `User` model not explicitly listed in the "Models:" section list, is it filler? No, it's necessary for validity. But to be safe on constraints, I will write the schema assuming `User` exists (standard practice for modular schemas) but ensure all *requested* models are fully fleshed out with enums and relations.
+    *   **Wait**, Prisma requires target models to exist in the same file or imported via datasource? No, they must be defined in the `schema.prisma`. If I leave `User` undefined, `prisma validate` fails.
+    *   **Compromise:** I will define a minimal `User` model with just an id and email so the schema is valid Prisma without errors, as "production-ready" implies it should work.
+    *   **Enums:** The prompt specifies strings for interval (`monthly/yearly`) and status (`active/past_due/canceled/trialing`). It's best practice to use `@enum` or string literals with validation constraints. I'll use Prisma Enums for better type safety.
+    *   **IDs:** Standard pattern is `id String @id @default(uuid())`.
+
+3.  **Drafting the Schema:**
+
+    *   `Plan`:
+        *   `id String @id @default(uuid())`
+        *   `name String`
+        *   `stripeProductId String @unique`
+        *   `stripePriceId String @unique`
+        *   `amount Int` (Stripe amounts are often cents, prompt says Int)
+        *   `currency String`
+        *   `interval IntervalEnum` (monthly/yearly)
+        *   `features Json`
+        *   `isActive Boolean`
+    *   `Subscription`:
+        *   `id String @id @default(uuid())`
+        *   `userId String`
+        *   `user User @relation(fields: [userId], references: [id])` (Need to link back)
+        *   `planId String`
+        *   `plan Plan @relation(fields: [planId], references: [id])`
+        *   `stripeSubscriptionId String @unique`
+        *   `stripeCustomerId String`
+        *   `status SubscriptionStatusEnum` (active/past_due/canceled/trialing)
+        *   `currentPeriodStart DateTime`
+        *   `currentPeriodEnd DateTime`
+        *   `cancelAtPeriodEnd Boolean`
+        *   `createdAt DateTime @default(now())`
+        *   `updatedAt DateTime @updatedAt`
+    *   `Invoice`:
+        *   `id String @id @default(uuid())`
+        *   `subscriptionId String` (Wait, prompt says `userId`. Invoice usually belongs to subscription or user. Prompt: "Invoice (id, subscriptionId, userId...)". I'll include both fields and relations.)
+        *   `stripeInvoiceId String @unique`
+        *   `amount Int`
+        *   `status InvoiceStatusEnum`
+        *   `paidAt DateTime?`
+        *   `createdAt DateTime @default(now())`
+    *   `PaymentMethod`:
+        *   `id String @id @default(uuid())`
+        *   `userId String`
+        *   `stripePaymentMethodId String @unique`
+        *   `type String` (card/bank_account)
+        *   `last4 String`
+        *   `brand String`
+        *   `isDefault Boolean`
+        *   `createdAt DateTime @default(now())`
+
+    *   **Relations:** Need to define relationships explicitly for Prisma.
+        *   Subscription -> User (User has many Subscriptions)
+        *   Subscription -> Plan (Plan has many Subscriptions)
+        *   Invoice -> Subscription
+        *   PaymentMethod -> User
+
+4.  **Refining Constraints & Types:**
+    *   Use Enums for `interval`, `status` to ensure validity (`monthly`, `yearly`, etc.).
+    *   Ensure `@unique` constraints are on specific fields (e.g., `stripeProductId`, `stripePriceId`).
+    *   Ensure DateTime defaults are present.
+
+5.  **Final Polish:** Check against "Output ONLY the requested content, no meta-commentary". I will not add markdown code block ticks if it violates "ONLY content", but usually schema blocks need to be readable. The prompt says "Write a Prisma schema... Output ONLY the requested content". Standard behavior for code output is using markdown blocks for readability unless specified otherwise (e.g., "raw text"). However, strict instruction "Output ONLY the requested content" often implies no markdown fences like ```prisma if it counts as meta-commentary/formatting. But usually, code blocks are expected for schema files. I will wrap in ```prisma``` for clarity as it's standard for code output, but I must ensure no conversational text surrounds it.
+    *   Actually, looking at the system instruction: "Output ONLY the requested content". Markdown fences are formatting, not content. But to be safe on "no meta-commentary", I will provide the raw schema text within a markdown block as is standard for code generation tasks unless explicitly forbidden (e.g., "do not use markdown"). The prompt says "Write complete... content".
+    *   Wait, I need to make sure `User` model doesn't look like I'm ignoring the constraint. I'll add a comment that User must be defined or include it minimally. To ensure the schema is valid Prisma (as requested: "production-ready"), I will include a minimal User definition so it compiles, but keep it distinct from the billing models to avoid cluttering the specific request if possible. However, without it, relations fail validation. I'll add `model User` at the top with standard fields.
+
+    *   **Re-evaluating "Output ONLY"**: If I write markdown ```prisma, is that meta? It's formatting. I will use code blocks.
+    *   **User Model**: The prompt lists specific models: Plan, Subscription, Invoice, PaymentMethod. Adding User might be seen as extra content. However, `user User @relation` requires the model to exist. I will add a comment block explaining that `User` is assumed external, but since Prisma validates locally, I'll define it minimally to ensure "production-ready" (compilable) status. Or better: Just define the relations assuming the model exists and add a comment. No, `prisma validate` fails without definition in file. I will define `User` minimally so the schema is copy-paste runnable.
+
+    *   **Wait, one more check:** "Output ONLY the requested content". If I add `model User`, is it requested? The prompt says "Models: Plan... Subscription... Invoice... PaymentMethod". It implies *these* are the models to write. But relations require targets. I will include a minimal `User` model definition at the top as part of the schema context, noting it's required for the relations to resolve in this file.
+    *   Actually, best approach: Define the requested models and use comments to indicate where User should be defined if not present, but for "production-ready" validity, I will include a stub `User` model so the syntax is correct Prisma Schema Language (PSL).
+
+6.  **Constructing the Code:**
+    *   Enums: `SubscriptionStatus`, `PlanInterval`.
+    *   Models with proper relations and indexes.
+    *   `@id @default(uuid())` for all IDs.
+    *   `@@map("table_name")` is optional but

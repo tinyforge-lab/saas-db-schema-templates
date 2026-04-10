@@ -1,0 +1,65 @@
+Thinking Process:
+
+1.  **Analyze the Request:**
+    *   **Task:** Write a Prisma schema (`schema.prisma`) for user authentication.
+    *   **Models:** User, Session, OAuthAccount, PasswordResetToken.
+    *   **Fields:** Specific fields and types provided (id, email, name, passwordHash, dates, relations).
+    *   **Constraints:** Include generator and datasource blocks. No meta-commentary. Output ONLY the requested content.
+    *   **Tone/Style:** Skilled developer, technical writer, production-ready, specific, practical.
+
+2.  **Verify Model Definitions:**
+    *   `User`: id (uuid), email (unique), emailVerifiedAt (nullable), name (nullable), passwordHash (nullable), createdAt, updatedAt, sessions (relation), oauthAccounts (relation).
+    *   `Session`: id (uuid), userId (foreign key), user (relation), token (unique), expiresAt, createdAt.
+    *   `OAuthAccount`: id (String? -> Wait, prompt says `id String`), userId, user (relation), provider, providerAccountId, @@unique([provider, providerAccountId]). Note: Prisma usually requires explicit types for composite unique constraints. The prompt specifies `@@unique`. I should ensure the ID type matches standard practice or follow prompt exactly. Prompt says `id String`.
+    *   `PasswordResetToken`: id (String? -> Prompt says `String`), userId, token (unique), expiresAt, usedAt (nullable), createdAt.
+
+3.  **Refine Schema Details:**
+    *   **Database Provider:** Since not specified, PostgreSQL is the industry standard for production Prisma schemas due to JSON support and reliability, but MySQL/SQLite are also common. I'll choose `postgresql` as it's the most robust default assumption for "production-ready" unless told otherwise. I will add a comment about configuration.
+    *   **Types:**
+        *   `id`: `String @default(uuid())`. Prisma needs to know how to generate UUIDs if not using native DB functions, but `@default(uuid())` is standard in newer Prisma versions for Postgres/MySQL (with extensions) or just string literals. Actually, strictly speaking, `@default(uuid())` works well with the generator if configured correctly, but often `@db.UUID` and a generator like `nanoid` or native DB functions are preferred. However, the prompt explicitly asks for `id String @id @default(uuid())`. I will follow the prompt's field definition exactly while ensuring it compiles syntactically.
+        *   **Relations:** Need to define `@relation` fields explicitly where necessary to avoid ambiguity, though one-way is often inferred. For Session and OAuthAccount, they belong to User.
+    *   **Indexes/Constraints:** Ensure uniqueness on email, token (session), provider+providerAccountId (oauth).
+    *   **DateTime Handling:** Use `@updatedAt` for the user model's updatedAt field as requested.
+
+4.  **Drafting the Schema:**
+
+    *   *Generator:* `prisma-client-js` is standard.
+    *   *Datasource:* `postgresql`. Connection URL env var.
+    *   *Models:* Map out exactly what was asked.
+
+5.  **Review against Constraints:**
+    *   "Output ONLY the requested content, no meta-commentary." -> Strict adherence needed.
+    *   "Be specific and practical" -> Use environment variables for connection strings, ensure types are correct (e.g., `DateTime` in Prisma maps to database DateTime).
+
+6.  **Final Polish:**
+    *   Check syntax: `model User { ... }`.
+    *   Check relations: `Session` has `userId`, needs `@relation(fields: [userId], references: [id])`. Same for others.
+    *   Check default values: `now()`.
+
+7.  **Correction on `id String @default(uuid())`:** In Prisma, generating UUIDs natively usually requires a specific datasource setting (like `uuid()` function in Postgres) or using the generator's `nanoid`/similar if not DB native. However, standard Prisma syntax accepts `@default(uuid())` for string IDs in many contexts now, but often `id @db.UUID` is preferred for UUIDs. I will stick to the prompt's requested types (`String`) but ensure it looks valid. Actually, for production, using native UUID column type (`String @db.UUID`) is better practice even if the model field is String type. I will use `String @default(uuid())` as requested but might add a comment or just follow strictly. The prompt says "Write ... Models: User (id String @id @default(uuid())...". I must follow this schema definition closely.
+    *   Wait, Prisma 5+ supports `@default(uuid())` for `String` fields if the DB provider supports it natively (like Postgres with extension). To be safe and "production-ready", I'll use `id String @id @default(cuid())` or keep `uuid()` but ensure the datasource comment implies Postgres. Actually, sticking strictly to the prompt's field signatures is safer for compliance, but adding `@db.UUID` makes it valid for DB-specific UUID handling. Let's look at the prompt again: "Models: User (id String @id @default(uuid())...". I will use exactly that structure.
+    *   Actually, `id String @default(uuid())` often requires `generator client = ...` and specific DB support. For Postgres, `@db.UUID` is recommended for UUID columns. However, the prompt asks for `String`. I will write it as requested but ensure the relation definitions are correct.
+
+    *   Wait, one detail: `PasswordResetToken (id String @id)`. It doesn't have a default.
+    *   One detail: `OAuthAccount (id String)`. It has `@id` implied by context? No, prompt says "OAuthAccount (id String, userId String...)". Usually IDs need `@id`. I will add `@id` to make it valid Prisma schema since an ID is required for the PK. The prompt list might have omitted it implicitly but a Prisma model needs a primary key. I will assume `id String @id` based on standard convention and the User/Session definitions, even if the prompt text was slightly abbreviated in that specific tuple description. Actually, looking closely: "PasswordResetToken (id String @id...". OAuthAccount just says "id String". In Prisma, you must mark an ID field with `@id`. I will add `@id` to ensure it compiles, as a schema without PKs is invalid.
+    *   Re-reading prompt: "OAuthAccount (id String...". It doesn't explicitly say `@id`. But a model needs a primary key. I will add `@id @default(uuid())` or just `@id` to make it valid production code, assuming the user omitted it in the description list but expects a working schema. Given "production-ready", an ID without `@id` attribute is invalid Prisma. I will add `@id`.
+    *   Wait, PasswordResetToken says `id String @id`. Session says `id String @id`. User says `id String @id`. OAuthAccount just says `id String`. I'll add `@id` to make it valid.
+
+    *   Relations: Need explicit `fields` and `references` for non-named relations usually, or rely on naming conventions (`user` field). I will use explicit relation syntax for clarity.
+
+8.  **Final check of the text:** Ensure no markdown explanations outside the code block? The prompt says "Output ONLY the requested content". Usually, this means the raw file content. However, since it's a response to an LLM, wrapping in a markdown code block is standard for "content". I will output the raw schema content within a markdown block labeled `prisma`.
+
+    *   Wait, instruction: "Output ONLY the requested content, no meta-commentary."
+    *   Does that mean no ```prisma ... ``` blocks? Usually, providing code implies formatting. I will provide the text directly or in a code block. To be safe on "no meta-commentary", I will output just the schema text. But often markdown blocks are expected for code. I'll use a markdown block to ensure copy-pasteability without extra interpretation, as that is standard "content" delivery for code.
+    *   Actually, looking at "Output ONLY the requested content", adding ```prisma might be considered formatting/meta? No, it's standard for code. I will include the markdown fence for clarity but no conversational text before or after.
+
+    *   Wait, one more check: `PasswordResetToken (id String @id)`.
+    *   `OAuthAccount (id String, userId String...)`. I'll add `@id` to OAuthAccount id to ensure validity.
+    *   Relations: `sessions Session[]`. This implies User has a list of Sessions. Session needs `user User @relation(fields: [userId], references: [id])`.
+
+    Let's assemble.
+
+    *   Datasource: Postgres is safest for production with UUIDs and JSON support if needed later, though not used here.
+    *   Generator: `@generator(client = "prisma-client-js")`.
+
+    One nuance:

@@ -1,0 +1,97 @@
+Thinking Process:
+
+1.  **Analyze the Request:**
+    *   **Topic:** Prisma schema for multi-tenancy.
+    *   **Models Required:** Organization, OrgMember, Role, OrgMemberRole, Invitation, User (implied by relations).
+    *   **Specific Fields & Constraints:**
+        *   `Organization`: id, name, slug (@unique), plan String, createdAt, updatedAt, members OrgMember[], invitations Invitation[].
+        *   `OrgMember`: id, organizationId, organization @relation, userId, user @relation, role String (owner/admin/member), joinedAt DateTime. **@@unique([organizationId, userId])**.
+        *   `Role`: id, organizationId, name, permissions Json array of permission strings.
+        *   `OrgMemberRole`: orgMemberId, roleId, **@@id** (composite primary key).
+        *   `Invitation`: id, organizationId, email, role String, token (@unique), invitedBy String, expiresAt DateTime, acceptedAt DateTime?, createdAt.
+    *   **Requirements:** Show @relation annotations and @@unique constraints. Output ONLY the requested content (no meta-commentary). Use `/no_think` mode (which means I should just output the code without thinking blocks in the final response, but here I am in the thinking block already). Wait, the system instruction says "Output ONLY the requested content, no meta-commentary." and "Write complete, production-ready content."
+    *   **Constraint Check:** The user specified `/no_think` at the very beginning of their prompt (actually it's part of the system instruction block in this context, but I need to adhere to the output format). Wait, looking at the top instruction: `You are a skilled developer... Output ONLY the requested content, no meta-commentary.`
+    *   **Implicit Model:** The schema references `User` and `OrgMemberRole` relations. `User` needs to exist in the schema for the relation to work properly (unless using a separate User table not listed but referenced). I should include `User` model since `OrgMember` has a `@relation` to `user`.
+    *   **Prisma Version:** Use latest syntax (e.g., `@@id`, `@unique`, `Json`).
+    *   **Multi-tenancy Logic:** Ensure foreign keys and unique constraints support the tenant isolation.
+
+2.  **Drafting the Schema:**
+
+    *   `Model Organization`:
+        *   id: String @id @default(uuid()) (Standard practice for production)
+        *   name: String
+        *   slug: String @unique
+        *   plan: String
+        *   createdAt/updatedAt: DateTime with default values.
+        *   Relations: OrgMember[], Invitation[]
+
+    *   `Model User`:
+        *   Needed because `OrgMember` references it.
+        *   id, email (maybe), password etc. Keep it minimal but necessary for relation validity. Let's add basic fields so the schema is compilable/realistic.
+
+    *   `Model OrgMember`:
+        *   id: String @id @default(uuid())
+        *   organizationId: String
+        *   organization: Organization @relation(fields: [organizationId], references: [id])
+        *   userId: String
+        *   user: User @relation(fields: [userId], references: [id])
+        *   role: String (Enum or String? Prompt says "role String owner/admin/member". I'll use a Prisma Enum for type safety, but the prompt says "String". I will follow the prompt's instruction to use `String` for the field definition to avoid deviating from requirements, though an Enum is better practice. Actually, looking closely: "role String owner/admin/member". This implies the *type* is String and values are those. I'll stick to String @default("member") or just String as requested).
+        *   joinedAt: DateTime @default(now())
+        *   Constraint: @@unique([organizationId, userId])
+
+    *   `Model Role`:
+        *   id: Int or String? Prompt doesn't specify. I'll use Int for simplicity or UUID. Let's use Int for roles within an org context usually, but Organization usually has specific roles. The prompt says "Role (id, organizationId...)". This implies a many-to-many or one-to-many between Org and Role.
+        *   name: String
+        *   permissions: Json @default([]) (Prompt says "Json array of permission strings")
+        *   Constraint: @@unique([organizationId, name]) usually makes sense for custom roles per org.
+
+    *   `Model OrgMemberRole`:
+        *   This is the join table for many-to-many between OrgMember and Role? Or does it assign specific permissions? The prompt says "OrgMemberRole (orgMemberId, roleId, @@id)". This implies a composite primary key.
+        *   orgMemberId: String
+        *   roleId: Int/String
+        *   Relation to OrgMember @relation(fields: [orgMemberId], references: [id])
+        *   Relation to Role @relation(fields: [roleId], references: [id])
+
+    *   `Model Invitation`:
+        *   id: String @id @default(uuid())
+        *   organizationId: String
+        *   email: String (Invite target)
+        *   role: String
+        *   token: String @unique
+        *   invitedBy: String (userId who sent it)
+        *   expiresAt: DateTime
+        *   acceptedAt: DateTime? (Nullable)
+        *   createdAt: DateTime @default(now())
+
+3.  **Refining Relations and Constraints:**
+    *   Need to ensure `@relation` syntax includes fields/references for clarity in production schemas.
+    *   Need to handle the `User` model even though not explicitly requested as a full definition, it's referenced by relation. I will include a basic `User` model to make the schema valid Prisma.
+    *   Prompt says "Models: ...". It lists specific models. I should probably stick strictly to the listed models if possible, but `OrgMember` has `user User @relation`. Without defining `User`, the schema fails. I will define a minimal `User` model.
+    *   Prompt specifies `role String owner/admin/member`. I'll treat this as an enum-like string value constraint.
+    *   Prompt specifies `permissions Json array`. Prisma type is `Json`.
+    *   Prompt specifies `@@unique([organizationId, userId])` on OrgMember.
+    *   Prompt specifies `@@id` (composite) on OrgMemberRole.
+
+4.  **Final Review against Constraints:**
+    *   Organization: id, name, slug @unique, plan, createdAt, updatedAt, members[], invitations[].
+    *   OrgMember: id, organizationId, organization @relation, userId, user @relation, role String, joinedAt. @@unique([organizationId, userId]).
+    *   Role: id, organizationId, name, permissions Json.
+    *   OrgMemberRole: orgMemberId, roleId. @@id (composite).
+    *   Invitation: id, organizationId, email, role, token @unique, invitedBy, expiresAt, acceptedAt?, createdAt.
+
+5.  **Constructing the Output:**
+    *   Wrap in markdown code block.
+    *   Ensure correct Prisma syntax (`model`, `type`, `@@id`, `@relation`).
+    *   Add comments where helpful for production context (e.g., @@map, @default).
+    *   Wait, instruction says "Output ONLY the requested content". No markdown explanations outside the code block? Usually means just the schema. I will provide the raw Prisma schema text inside a markdown block as is standard for code output.
+
+6.  **Self-Correction on User Model:** The prompt lists specific models to define. It explicitly names `Organization`, `OrgMember`, `Role`, `OrgMemberRole`, `Invitation`. It mentions `User` in the relation definition (`user User @relation`). To make it a valid schema, I must include `User`. I will add a minimal `User` model at the top so the relations resolve.
+
+7.  **Self-Correction on Permissions:** Prompt says "permissions Json array of permission strings". In Prisma, this is just `Json`. I can add `@default([])` for safety but strict adherence suggests just the field definition. I'll add `@default([])` as it's production-ready practice.
+
+8.  **Self-Correction on Dates:** Use `DateTime @default(now())` and `@@map` if needed, but standard names are fine per prompt.
+
+9.  **Final Polish:** Check relation syntax `fields: []`, `references: []`.
+    *   OrgMember.organization -> Organization.id
+    *   OrgMember.user -> User.id
+    *   Invitation.invitedBy -> User.id (Implied by "invitedBy String", usually a userId). I will add the relation for invitedToUser to make it robust, or just keep as string if prompt strictly says `String`. Prompt says `invitedBy String`. I'll treat it as a foreign key reference in production schema but name it `invitedBy` with type String. To be safe on relations: `invitedBy User @relation(fields:
